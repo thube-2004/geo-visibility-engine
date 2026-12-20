@@ -49,4 +49,10 @@ class GeminiClient:
                 } for t in chunk]
             })
             out += [e["values"] for e in data["embeddings"]]
-        return out
+        return out 
+def generate_text(self, prompt):
+        data = self._post(f"models/{self.gen_model}:generateContent", {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.7},
+        })
+        return data["candidates"][0]["content"]["parts"][0]["text"]

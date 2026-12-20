@@ -4,6 +4,12 @@ from typing import Annotated
 from fastapi import FastAPI, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from sqlmodel import Session, select
+import json
+from app.database import get_session
+from app.models import QuestionGroup, CustomerQuestion, ShareOfVoice
 
 from app.database import create_db_and_tables, get_session
 from app.models import (
@@ -123,3 +129,32 @@ def get_question_by_id(
         )
 
     return question
+
+
+@app.get("/groups")
+def list_groups(limit: int = 30, session: Session = Depends(get_session)):
+    gs = session.exec(select(QuestionGroup).order_by(QuestionGroup.rank).limit(limit)).all()
+    return [{"group_id": g.id, "rank": g.rank, "question": g.label,
+             "mentions": g.mentions, "latest_date": g.latest_date,
+             "example_urls": json.loads(g.example_urls)} for g in gs]
+
+@app.get("/groups/{group_id}")
+def group_detail(group_id: int, session: Session = Depends(get_session)):
+    g = session.get(QuestionGroup, group_id)
+    if not g:
+        raise HTTPException(404, "Group not found")
+    members = session.exec(select(CustomerQuestion).where(CustomerQuestion.group_id == group_id)).all()
+    return {"group": g.label, "questions": [
+        {"question": m.question, "url": m.source_url, "published_at": m.published_at} for m in members]}
+
+@app.get("/sov")
+def sov(session: Session = Depends(get_session)):
+    return session.exec(select(ShareOfVoice).order_by(ShareOfVoice.run_date)).all()
+
+@app.get("/download/questions.csv")
+def dl_questions():
+    return FileResponse("output/questions.csv", media_type="text/csv")
+
+@app.get("/download/share_of_voice.csv")
+def dl_sov():
+    return FileResponse("output/share_of_voice.csv", media_type="text/csv")
